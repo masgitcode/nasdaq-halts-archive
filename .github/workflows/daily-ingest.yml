@@ -9,6 +9,10 @@ on:
         description: 'Optional ET target date in YYYY-MM-DD'
         required: false
         type: string
+      days:
+        description: 'Optional number of past days to check for missing sessions (default 21)'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -35,16 +39,20 @@ jobs:
         run: npm test
 
       - name: Run daily ingest
+        id: ingest
         env:
           TARGET_DATE: ${{ inputs.date }}
+          DAYS: ${{ inputs.days }}
         run: |
           if [ -n "$TARGET_DATE" ]; then
             node src/ingest-day.js --date "$TARGET_DATE"
           else
-            node src/ingest-day.js
+            node src/ingest-pending.js --days "${DAYS:-21}"
           fi
 
+      # Keep the dates that were collected even when another date failed.
       - name: Commit database changes
+        if: ${{ !cancelled() && steps.ingest.outcome != 'skipped' }}
         env:
           PRIVACY_BLOCKED_IDENTIFIERS: ${{ secrets.PRIVACY_BLOCKED_IDENTIFIERS }}
           TARGET_DATE: ${{ inputs.date }}

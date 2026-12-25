@@ -30,6 +30,12 @@ npm run ingest-day -- --date 2026-03-26
 
 If `--date` is omitted, the CLI uses the current day in `America/New_York`.
 
+Collect every recent date that has no successful run finishing after that New York day ended. The scheduled job uses this, so a late or failed run is made up by the next one:
+
+```bash
+npm run ingest-pending -- --days 21
+```
+
 Backfill a date range:
 
 ```bash
@@ -69,7 +75,7 @@ That key is used to upsert the same halt across `haltdate` and `resumedate` inge
 
 The workflow in `.github/workflows/daily-ingest.yml`:
 
-- runs automatically on weekdays at `30 1 * * 2-6` UTC
+- runs automatically on weekdays at `0 21 * * 1-5` UTC
 - supports manual `workflow_dispatch` with an optional `date` input
 - commits `data/halts.sqlite` back into the repo only when it changes
 

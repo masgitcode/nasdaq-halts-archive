@@ -7,6 +7,7 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "ingest-day": "node src/ingest-day.js",
+    "ingest-pending": "node src/ingest-pending.js",
     "backfill": "node src/backfill.js",
     "export-csv": "node src/export-csv.js"
   },

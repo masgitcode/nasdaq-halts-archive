@@ -1,9 +1,11 @@
 const FEED_BASE_URL = 'https://www.nasdaqtrader.com/rss.aspx';
+const FEED_ATTEMPTS = 4;
+const RETRY_MS = 1500;
 const FEED_PROVIDER = 'NASDAQ Trader RSS';
 const FEED_TIMEZONE = 'America/New_York';
 const ROLLOVER_CONFIRM_MS = 60 * 1000;
 const VOLATILITY_WINDOW_MS = 5 * 60 * 1000;
-const MAX_ITEMS = 600;
+const MAX_ITEMS = 5000;
 
 const VOLATILITY_CODES = new Set(['LUDP', 'LUDS', 'M', 'T5', 'T7']);
 
@@ -41,7 +43,7 @@ const REASON_LABELS = {
 const formatterCache = new Map();
 
 function secUserAgent() {
-  return process.env.NASDAQ_USER_AGENT || process.env.SEC_USER_AGENT || 'NasdaqHaltsArchive support@example.com';
+  return process.env.NASDAQ_USER_AGENT || process.env.SEC_USER_AGENT || 'rss-reader/1.0';
 }
 
 function stripCdata(value) {
@@ -429,9 +431,18 @@ async function fetchFeedXml(url, fetchImpl = global.fetch) {
   return response.text();
 }
 
-async function fetchFeedSnapshot({ haltdate = '', resumedate = '', now = Date.now(), fetchImpl = global.fetch }) {
+async function fetchFeedSnapshot({ haltdate = '', resumedate = '', now = Date.now(), fetchImpl = global.fetch, retryMs = RETRY_MS }) {
   const feedUrl = buildFeedUrl({ haltdate, resumedate });
-  const xml = await fetchFeedXml(feedUrl, fetchImpl);
+  // Nasdaq sometimes answers 200 with a short HTML page. Without an item count it is not
+  // the feed, and reading it as zero halts would drop the day.
+  let xml = '';
+  for (let attempt = 1; ; attempt += 1) {
+    xml = await fetchFeedXml(feedUrl, fetchImpl);
+    const expected = extractNumItems(xml);
+    if (Number.isInteger(expected) && expected === parseRssItems(xml).length) break;
+    if (attempt === FEED_ATTEMPTS) throw new Error(`Nasdaq returned an incomplete halt feed for ${feedUrl}`);
+    await new Promise((resolve) => setTimeout(resolve, retryMs * attempt));
+  }
   const feedPubDate = extractFeedPubDate(xml);
   const feedObservedAt = Date.parse(feedPubDate || '');
   const observedAt = Number.isFinite(feedObservedAt) ? feedObservedAt : now;
